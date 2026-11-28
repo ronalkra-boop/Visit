@@ -1,0 +1,7 @@
+{
+  "name": "Visits 2.0 — Gestión de Iglesia",
+  "description": "Aplicación web y móvil de asistencia, recepción de nuevas visitas, directorio de miembros, análisis de crecimiento y cuidado pastoral sincronizada en tiempo real con Firebase Firestore.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
