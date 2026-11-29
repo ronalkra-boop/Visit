@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   BarChart3,
+  BellRing,
   Check,
   ChevronDown,
   ChevronUp,
@@ -12,9 +14,11 @@ import {
   Plus,
   RefreshCw,
   Trash2,
+  UserPlus,
   Users,
 } from 'lucide-react';
 import {
+  Attendance,
   totalAttendanceOf,
   totalMembersOf,
   totalNewVisitorsOf,
@@ -30,6 +34,15 @@ import {
   generateId,
   millisToDateInput,
 } from '../utils/helpers';
+import {
+  findUnclaimedSameDayNewVisitors,
+  formatPendingBreakdown,
+  getPendingNewVisitors,
+  getVisitorAgeGroup,
+  PendingNewVisitorsSummary,
+  summarizeVisitorsByAgeGroup,
+} from '../utils/visitStats';
+import { PendingServiceAlarm } from './DirectoryModule';
 import { Avatar, EmptyState, KpiCard, PhotoZoomModal, SearchBar } from './SharedUI';
 
 const DEFAULT_SERVICES = [
@@ -41,20 +54,32 @@ const DEFAULT_SERVICES = [
 
 export const ServicesView: React.FC<{
   visits: Visit[];
+  visitors: Visitor[];
+  attendance: Attendance[];
   isAdmin: boolean;
   absentCount: number;
+  pendingByVisitId: Map<string, PendingNewVisitorsSummary>;
+  alarmVisits: PendingServiceAlarm[];
+  reconciliationNotice?: string | null;
   onSaveVisit: (visit: Visit) => void;
   onDeleteVisit: (visit: Visit) => void;
   onOpenAttendance: (visit: Visit) => void;
   onOpenPastoral: () => void;
+  onRegisterPending: (visit: Visit) => void;
 }> = ({
   visits,
+  visitors,
+  attendance,
   isAdmin,
   absentCount,
+  pendingByVisitId,
+  alarmVisits,
+  reconciliationNotice,
   onSaveVisit,
   onDeleteVisit,
   onOpenAttendance,
   onOpenPastoral,
+  onRegisterPending,
 }) => {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Todos');
@@ -92,8 +117,79 @@ export const ServicesView: React.FC<{
 
   const latestTotal = visits[0] ? totalAttendanceOf(visits[0]) : 0;
 
+  const alarmVisitIds = useMemo(
+    () => new Set(alarmVisits.map((a) => a.visit.id)),
+    [alarmVisits]
+  );
+
+  const totalPendingInAlarms = useMemo(
+    () => alarmVisits.reduce((acc, a) => acc + a.pending.missingTotal, 0),
+    [alarmVisits]
+  );
+
   return (
     <div className="space-y-4 pb-24">
+      {reconciliationNotice && (
+        <div
+          role="status"
+          className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 flex items-start gap-2 shadow-xs"
+        >
+          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+          <span>{reconciliationNotice}</span>
+        </div>
+      )}
+
+      {/* Alarma de registro obligatorio de personas nuevas */}
+      {alarmVisits.length > 0 && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border-2 border-rose-300 dark:border-rose-800 p-3.5 space-y-2.5 shadow-sm"
+        >
+          <div className="flex items-start gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+              <BellRing className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-bold text-rose-800 dark:text-rose-200">
+                ¡Alarma! {totalPendingInAlarms === 1 ? 'Falta' : 'Faltan'} {totalPendingInAlarms}{' '}
+                {totalPendingInAlarms === 1 ? 'visita nueva' : 'visitas nuevas'} por registrar
+              </div>
+              <p className="text-xs text-rose-700/90 dark:text-rose-300 mt-0.5">
+                Dirígete a crear a{' '}
+                {totalPendingInAlarms === 1 ? 'esta persona nueva' : 'estas personas nuevas'} en la
+                pestaña Nuevos (o{' '}
+                {totalPendingInAlarms === 1 ? 'enlázala si ya la registraste' : 'enlázalas si ya las registraste'}{' '}
+                antes del conteo).
+              </p>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            {alarmVisits.map(({ visit, pending }) => (
+              <div
+                key={visit.id}
+                className="flex items-center justify-between gap-2 bg-white/90 dark:bg-slate-900/80 rounded-xl px-3 py-2 border border-rose-200 dark:border-rose-900/60"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                    {visit.serviceName} ({formatShortDate(visit.date)})
+                  </div>
+                  <div className="text-[11px] font-medium text-rose-700 dark:text-rose-300">
+                    Faltan: {formatPendingBreakdown(pending)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRegisterPending(visit)}
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition"
+                >
+                  <UserPlus className="w-3.5 h-3.5" /> Ir a Nuevos ({pending.missingTotal})
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Acceso rápido a Cuidado Pastoral cuando hay ausentes */}
       {absentCount > 0 && (
         <button
@@ -187,11 +283,17 @@ export const ServicesView: React.FC<{
             const total = totalAttendanceOf(visit);
             const members = totalMembersOf(visit);
             const news = totalNewVisitorsOf(visit);
+            const pending = pendingByVisitId.get(visit.id);
+            const isAlarmed = Boolean(pending?.hasPending && alarmVisitIds.has(visit.id));
 
             return (
               <div
                 key={visit.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm transition"
+                className={`bg-white dark:bg-slate-900 border rounded-2xl overflow-hidden shadow-sm transition ${
+                  isAlarmed
+                    ? 'border-rose-300 dark:border-rose-800'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
               >
                 <button
                   type="button"
@@ -215,7 +317,12 @@ export const ServicesView: React.FC<{
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         {formatFriendlyDate(visit.date)}
                       </p>
-                      {visit.notes && !isExpanded && (
+                      {isAlarmed && pending && (
+                        <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+                          <AlertTriangle className="w-3 h-3" /> {pending.missingTotal} sin registrar
+                        </span>
+                      )}
+                      {!isAlarmed && visit.notes && !isExpanded && (
                         <p className="text-xs text-slate-400 dark:text-slate-500 truncate mt-0.5">
                           {visit.notes}
                         </p>
@@ -281,6 +388,12 @@ export const ServicesView: React.FC<{
                             </span>
                           </div>
                           <div className="flex justify-between">
+                            <span>Jóvenes</span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {visit.newVisitorYouthCount || 0}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
                             <span>Niños</span>
                             <span className="font-semibold text-slate-800 dark:text-slate-200">
                               {visit.newVisitorChildCount}
@@ -289,6 +402,22 @@ export const ServicesView: React.FC<{
                         </div>
                       </div>
                     </div>
+
+                    {pending?.hasPending && (
+                      <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60">
+                        <div className="text-xs text-rose-800 dark:text-rose-200 min-w-0">
+                          <span className="font-bold">Registro pendiente:</span>{' '}
+                          {formatPendingBreakdown(pending)}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onRegisterPending(visit)}
+                          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" /> Ir a Nuevos
+                        </button>
+                      </div>
+                    )}
 
                     {visit.notes && (
                       <div className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/40 px-3 py-2 rounded-xl">
@@ -350,6 +479,9 @@ export const ServicesView: React.FC<{
       {showModal && (
         <ServiceFormModal
           initial={editingVisit}
+          allVisits={visits}
+          visitors={visitors}
+          attendance={attendance}
           onClose={() => {
             setShowModal(false);
             setEditingVisit(null);
@@ -396,9 +528,12 @@ export const ServicesView: React.FC<{
 
 const ServiceFormModal: React.FC<{
   initial: Visit | null;
+  allVisits: Visit[];
+  visitors: Visitor[];
+  attendance: Attendance[];
   onClose: () => void;
   onSave: (visit: Visit) => void;
-}> = ({ initial, onClose, onSave }) => {
+}> = ({ initial, allVisits, visitors, attendance, onClose, onSave }) => {
   const isCustomInit =
     initial != null &&
     !DEFAULT_SERVICES.some((s) => s.toLowerCase() === initial.serviceName.toLowerCase());
@@ -419,10 +554,59 @@ const ServiceFormModal: React.FC<{
   const [vAd, setVAd] = useState(
     initial?.newVisitorAdultCount ? String(initial.newVisitorAdultCount) : ''
   );
+  const [vYo, setVYo] = useState(
+    initial?.newVisitorYouthCount ? String(initial.newVisitorYouthCount) : ''
+  );
   const [vCh, setVCh] = useState(
     initial?.newVisitorChildCount ? String(initial.newVisitorChildCount) : ''
   );
   const [notes, setNotes] = useState(initial?.notes || '');
+
+  const draftDateMillis = useMemo(() => dateInputToLocalNoonMillis(dateInput), [dateInput]);
+
+  const sameDayUnclaimed = useMemo(
+    () =>
+      findUnclaimedSameDayNewVisitors(
+        draftDateMillis,
+        initial?.id || null,
+        allVisits,
+        visitors,
+        attendance
+      ),
+    [draftDateMillis, initial?.id, allVisits, visitors, attendance]
+  );
+
+  const alreadyLinkedForDraft = useMemo(() => {
+    if (!initial) {
+      return { registeredAdult: 0, registeredYouth: 0, registeredChild: 0 };
+    }
+    const existingPending = getPendingNewVisitors(initial, visitors, attendance);
+    return {
+      registeredAdult: existingPending.registeredAdult,
+      registeredYouth: existingPending.registeredYouth,
+      registeredChild: existingPending.registeredChild,
+    };
+  }, [initial, visitors, attendance]);
+
+  const availAdult =
+    alreadyLinkedForDraft.registeredAdult +
+    sameDayUnclaimed.filter((p) => getVisitorAgeGroup(p) === 'adult').length;
+  const availYouth =
+    alreadyLinkedForDraft.registeredYouth +
+    sameDayUnclaimed.filter((p) => getVisitorAgeGroup(p) === 'youth').length;
+  const availChild =
+    alreadyLinkedForDraft.registeredChild +
+    sameDayUnclaimed.filter((p) => getVisitorAgeGroup(p) === 'child').length;
+
+  const draftNewAdult = parseInt(vAd || '0', 10) || 0;
+  const draftNewYouth = parseInt(vYo || '0', 10) || 0;
+  const draftNewChild = parseInt(vCh || '0', 10) || 0;
+  const newTotalDraft = draftNewAdult + draftNewYouth + draftNewChild;
+
+  const trulyMissingAfterAutoLink =
+    Math.max(0, draftNewAdult - availAdult) +
+    Math.max(0, draftNewYouth - availYouth) +
+    Math.max(0, draftNewChild - availChild);
 
   const finalName = selectedType === 'Otro' ? customName.trim() : selectedType;
 
@@ -514,13 +698,20 @@ const ServiceFormModal: React.FC<{
               <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide mb-1.5">
                 Personas Nuevas / Visitas
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-3 gap-2">
                 <NumberInput
                   id="service-new-adults"
                   label="Adultos"
                   ariaLabel="Nuevos Adultos"
                   value={vAd}
                   onChange={setVAd}
+                />
+                <NumberInput
+                  id="service-new-youth"
+                  label="Jóvenes"
+                  ariaLabel="Nuevos Jóvenes"
+                  value={vYo}
+                  onChange={setVYo}
                 />
                 <NumberInput
                   id="service-new-children"
@@ -530,6 +721,42 @@ const ServiceFormModal: React.FC<{
                   onChange={setVCh}
                 />
               </div>
+              {sameDayUnclaimed.length > 0 && (
+                <div className="mt-2 text-[11px] text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl px-2.5 py-2 flex items-start gap-1.5">
+                  <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>
+                    Ya hay <strong>{sameDayUnclaimed.length}</strong>{' '}
+                    {sameDayUnclaimed.length === 1
+                      ? 'visita nueva registrada'
+                      : 'visitas nuevas registradas'}{' '}
+                    en esta fecha ({summarizeVisitorsByAgeGroup(sameDayUnclaimed)}).{' '}
+                    {newTotalDraft > 0 && trulyMissingAfterAutoLink === 0
+                      ? 'Todos los nuevos indicados ya están cubiertos y se vincularán automáticamente al guardar sin duplicarse.'
+                      : 'Se vincularán automáticamente al guardar para evitar duplicados.'}
+                  </span>
+                </div>
+              )}
+              {newTotalDraft > 0 && trulyMissingAfterAutoLink > 0 && (
+                <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-xl px-2.5 py-1.5 flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+                  <span>
+                    Al guardar la alarma te dirigirá a la pestaña Nuevos para crear a{' '}
+                    {trulyMissingAfterAutoLink === 1
+                      ? '1 persona nueva faltante'
+                      : `${trulyMissingAfterAutoLink} personas nuevas faltantes`}{' '}
+                    (o enlazarla si ya existe).
+                  </span>
+                </p>
+              )}
+              {sameDayUnclaimed.length === 0 && newTotalDraft > 0 && trulyMissingAfterAutoLink === 0 && (
+                <p className="mt-2 text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 rounded-xl px-2.5 py-1.5 flex items-start gap-1.5">
+                  <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-600" />
+                  <span>
+                    Todos los nuevos indicados ya están cubiertos por registros existentes. No se
+                    duplicarán.
+                  </span>
+                </p>
+              )}
             </div>
           </div>
 
@@ -566,6 +793,7 @@ const ServiceFormModal: React.FC<{
                 memberYouthCount: Math.max(0, parseInt(mYo || '0', 10) || 0),
                 memberChildCount: Math.max(0, parseInt(mCh || '0', 10) || 0),
                 newVisitorAdultCount: Math.max(0, parseInt(vAd || '0', 10) || 0),
+                newVisitorYouthCount: Math.max(0, parseInt(vYo || '0', 10) || 0),
                 newVisitorChildCount: Math.max(0, parseInt(vCh || '0', 10) || 0),
                 notes: notes.trim(),
               });
@@ -608,10 +836,23 @@ export const AttendanceView: React.FC<{
   visit: Visit;
   visitors: Visitor[];
   presentVisitorIds: Set<string>;
+  pending: PendingNewVisitorsSummary;
+  reconciliationNotice?: string | null;
   onUpdateVisit: (updated: Visit) => void;
   onToggleAttendance: (visitorId: string, isPresent: boolean) => void;
+  onRegisterPending: () => void;
   onBack: () => void;
-}> = ({ visit, visitors, presentVisitorIds, onUpdateVisit, onToggleAttendance, onBack }) => {
+}> = ({
+  visit,
+  visitors,
+  presentVisitorIds,
+  pending,
+  reconciliationNotice = null,
+  onUpdateVisit,
+  onToggleAttendance,
+  onRegisterPending,
+  onBack,
+}) => {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'Todos' | 'Miembros' | 'Nuevos' | 'Presentes'>('Todos');
   const [zoomPhoto, setZoomPhoto] = useState<{ url: string; name: string } | null>(null);
@@ -627,11 +868,24 @@ export const AttendanceView: React.FC<{
     const presentPeople = visitors.filter((p) => presentVisitorIds.has(p.id));
     onUpdateVisit({
       ...visit,
-      memberAdultCount: presentPeople.filter((p) => p.esMiembro && !p.isChild).length,
-      memberYouthCount: visit.memberYouthCount || 0,
-      memberChildCount: presentPeople.filter((p) => p.esMiembro && p.isChild).length,
-      newVisitorAdultCount: presentPeople.filter((p) => !p.esMiembro && !p.isChild).length,
-      newVisitorChildCount: presentPeople.filter((p) => !p.esMiembro && p.isChild).length,
+      memberAdultCount: presentPeople.filter(
+        (p) => p.esMiembro && getVisitorAgeGroup(p) === 'adult'
+      ).length,
+      memberYouthCount: presentPeople.filter(
+        (p) => p.esMiembro && getVisitorAgeGroup(p) === 'youth'
+      ).length,
+      memberChildCount: presentPeople.filter(
+        (p) => p.esMiembro && getVisitorAgeGroup(p) === 'child'
+      ).length,
+      newVisitorAdultCount: presentPeople.filter(
+        (p) => !p.esMiembro && getVisitorAgeGroup(p) === 'adult'
+      ).length,
+      newVisitorYouthCount: presentPeople.filter(
+        (p) => !p.esMiembro && getVisitorAgeGroup(p) === 'youth'
+      ).length,
+      newVisitorChildCount: presentPeople.filter(
+        (p) => !p.esMiembro && getVisitorAgeGroup(p) === 'child'
+      ).length,
     });
   };
 
@@ -687,6 +941,16 @@ export const AttendanceView: React.FC<{
         </div>
       </div>
 
+      {reconciliationNotice && (
+        <div
+          role="status"
+          className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 flex items-start gap-2 shadow-xs"
+        >
+          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+          <span>{reconciliationNotice}</span>
+        </div>
+      )}
+
       {/* Conteos rápidos */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -738,11 +1002,45 @@ export const AttendanceView: React.FC<{
           onChange={(v) => updateCounts({ newVisitorAdultCount: v })}
         />
         <StepperRow
+          label="Jóvenes"
+          ariaPrefix="Nuevos"
+          value={visit.newVisitorYouthCount || 0}
+          onChange={(v) => updateCounts({ newVisitorYouthCount: v })}
+        />
+        <StepperRow
           label="Niños"
           ariaPrefix="Nuevos"
           value={visit.newVisitorChildCount}
           onChange={(v) => updateCounts({ newVisitorChildCount: v })}
         />
+
+        {pending.hasPending && (
+          <div
+            role="alert"
+            className="mt-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 space-y-2"
+          >
+            <div className="flex items-start gap-2">
+              <BellRing className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-rose-800 dark:text-rose-200">
+                <div className="font-bold">
+                  ¡Alarma! {pending.missingTotal === 1 ? 'Falta 1 visita nueva' : `Faltan ${pending.missingTotal} visitas nuevas`} por registrar
+                </div>
+                <div className="mt-0.5">
+                  Pendientes: {formatPendingBreakdown(pending)}. Dirígete a crear{' '}
+                  {pending.missingTotal === 1 ? 'a esta persona nueva' : 'a estas personas nuevas'}{' '}
+                  en la pestaña Nuevos (o enlázala si ya existe).
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onRegisterPending}
+              className="w-full py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
+            >
+              <UserPlus className="w-3.5 h-3.5" /> Ir a la pestaña Nuevos ({pending.missingTotal})
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Pase de lista individual */}
@@ -819,7 +1117,11 @@ export const AttendanceView: React.FC<{
                         >
                           {person.esMiembro ? 'Miembro' : 'Nueva visita'}
                         </span>
-                        {person.isChild ? ' • Niño/a' : ''}
+                        {getVisitorAgeGroup(person) === 'child'
+                          ? ' • Niño/a'
+                          : getVisitorAgeGroup(person) === 'youth'
+                          ? ' • Joven'
+                          : ''}
                       </div>
                     </div>
                   </div>

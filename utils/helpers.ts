@@ -1,5 +1,5 @@
 import { Visit, Visitor } from '../types';
-import { buildVisitsCsvContent } from './visitStats';
+import { buildVisitsCsvContent, getAgeGroupLabel, getVisitorAgeGroup } from './visitStats';
 
 export function generateId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -154,7 +154,7 @@ export function exportDirectoryCsvFile(visitors: Visitor[]): void {
       [
         p.name,
         p.esMiembro ? 'Miembro' : 'Nueva Visita',
-        p.isChild ? 'Niño/a' : 'Adulto',
+        getAgeGroupLabel(getVisitorAgeGroup(p)),
         p.phoneNumber,
         p.email,
         p.address,

@@ -73,6 +73,7 @@ export function subscribeToChurchData(callbacks: SyncCallbacks): Unsubscribe {
               birthday: raw.birthday ? Number(raw.birthday) : null,
               notes: raw.notes || '',
               isChild: Boolean(raw.isChild),
+              isYouth: Boolean(raw.isYouth),
             };
           })
           .filter((v) => v.name.trim().length > 0)

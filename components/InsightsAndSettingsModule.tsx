@@ -42,7 +42,11 @@ import {
   openPrintableReport,
   openWhatsAppChat,
 } from '../utils/helpers';
-import { computeAttendanceComposition } from '../utils/visitStats';
+import {
+  computeAttendanceComposition,
+  getAgeGroupLabel,
+  getVisitorAgeGroup,
+} from '../utils/visitStats';
 import { Avatar, EmptyState, KpiCard, PhotoZoomModal, SearchBar } from './SharedUI';
 
 export const StatsView: React.FC<{
@@ -911,7 +915,7 @@ function printVisitsPdf(churchName: string, visits: Visit[]): void {
       <td>${formatShortDate(v.date)}</td>
       <td>${v.serviceName}</td>
       <td>${totalMembersOf(v)} (${v.memberAdultCount}A / ${v.memberYouthCount || 0}J / ${v.memberChildCount}N)</td>
-      <td>${totalNewVisitorsOf(v)} (${v.newVisitorAdultCount}A / ${v.newVisitorChildCount}N)</td>
+      <td>${totalNewVisitorsOf(v)} (${v.newVisitorAdultCount}A / ${v.newVisitorYouthCount || 0}J / ${v.newVisitorChildCount}N)</td>
       <td><strong>${totalAttendanceOf(v)}</strong></td>
     </tr>`
     )
@@ -945,7 +949,7 @@ function printDirectoryPdf(churchName: string, list: Visitor[], title: string): 
       <td>${p.name}</td>
       <td>${p.phoneNumber || '-'}</td>
       <td>${p.birthday ? formatBirthday(p.birthday) : '-'}</td>
-      <td>${p.isChild ? 'Niño/a' : 'Adulto'}</td>
+      <td>${getAgeGroupLabel(getVisitorAgeGroup(p))}</td>
       <td>${p.isChristian ? 'Sí' : 'No'}</td>
     </tr>`
     )

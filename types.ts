@@ -8,6 +8,7 @@ export interface Visit {
   memberYouthCount: number;
   memberChildCount: number;
   newVisitorAdultCount: number;
+  newVisitorYouthCount: number;
   newVisitorChildCount: number;
   notes: string;
 }
@@ -27,6 +28,7 @@ export interface Visitor {
   birthday: number | null;
   notes: string;
   isChild?: boolean;
+  isYouth?: boolean;
 }
 
 export interface Attendance {
@@ -55,7 +57,7 @@ export const totalMembersOf = (v: Visit): number =>
   (v.memberAdultCount || 0) + (v.memberYouthCount || 0) + (v.memberChildCount || 0);
 
 export const totalNewVisitorsOf = (v: Visit): number =>
-  (v.newVisitorAdultCount || 0) + (v.newVisitorChildCount || 0);
+  (v.newVisitorAdultCount || 0) + (v.newVisitorYouthCount || 0) + (v.newVisitorChildCount || 0);
 
 export const totalAttendanceOf = (v: Visit): number =>
   totalMembersOf(v) + totalNewVisitorsOf(v);
