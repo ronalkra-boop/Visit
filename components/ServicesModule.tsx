@@ -193,9 +193,11 @@ export const ServicesView: React.FC<{
                 key={visit.id}
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm transition"
               >
-                <div
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
                   onClick={() => setExpandedId(isExpanded ? null : visit.id)}
-                  className="p-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                  className="w-full text-left p-3.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-12 py-1.5 rounded-xl bg-brand-100 dark:bg-blue-950/70 text-brand-700 dark:text-blue-300 flex flex-col items-center justify-center shrink-0">
@@ -237,7 +239,7 @@ export const ServicesView: React.FC<{
                       <ChevronDown className="w-4 h-4 text-slate-400" />
                     )}
                   </div>
-                </div>
+                </button>
 
                 {isExpanded && (
                   <div className="px-3.5 pb-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
@@ -246,16 +248,44 @@ export const ServicesView: React.FC<{
                         <div className="text-xs font-semibold text-brand-500 dark:text-blue-400">
                           Miembros ({members})
                         </div>
-                        <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                          Adultos: {visit.memberAdultCount} • Niños: {visit.memberChildCount}
+                        <div className="mt-1 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
+                          <div className="flex justify-between">
+                            <span>Adultos</span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {visit.memberAdultCount}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Jóvenes</span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {visit.memberYouthCount || 0}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Niños</span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {visit.memberChildCount}
+                            </span>
+                          </div>
                         </div>
                       </div>
                       <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
                         <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                           Nuevos ({news})
                         </div>
-                        <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                          Adultos: {visit.newVisitorAdultCount} • Niños: {visit.newVisitorChildCount}
+                        <div className="mt-1 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
+                          <div className="flex justify-between">
+                            <span>Adultos</span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {visit.newVisitorAdultCount}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Niños</span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              {visit.newVisitorChildCount}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -281,6 +311,7 @@ export const ServicesView: React.FC<{
                             setShowModal(true);
                           }}
                           title="Editar servicio"
+                          aria-label={`Editar ${visit.serviceName}`}
                           className="p-2 rounded-xl text-brand-500 hover:bg-blue-50 dark:hover:bg-slate-800"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -289,6 +320,7 @@ export const ServicesView: React.FC<{
                           <button
                             onClick={() => setDeletingVisit(visit)}
                             title="Eliminar servicio"
+                            aria-label={`Eliminar ${visit.serviceName}`}
                             className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -382,6 +414,7 @@ const ServiceFormModal: React.FC<{
   const [customName, setCustomName] = useState(isCustomInit ? initial?.serviceName || '' : '');
   const [dateInput, setDateInput] = useState(millisToDateInput(initial?.date || Date.now()));
   const [mAd, setMAd] = useState(initial?.memberAdultCount ? String(initial.memberAdultCount) : '');
+  const [mYo, setMYo] = useState(initial?.memberYouthCount ? String(initial.memberYouthCount) : '');
   const [mCh, setMCh] = useState(initial?.memberChildCount ? String(initial.memberChildCount) : '');
   const [vAd, setVAd] = useState(
     initial?.newVisitorAdultCount ? String(initial.newVisitorAdultCount) : ''
@@ -445,15 +478,58 @@ const ServiceFormModal: React.FC<{
             />
           </div>
 
-          <div className="pt-1">
-            <div className="text-xs font-bold text-brand-500 dark:text-blue-400 mb-2">
+          <div className="pt-1 space-y-2.5">
+            <div className="text-xs font-bold text-brand-500 dark:text-blue-400">
               Conteo inicial (opcional)
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <NumberInput label="Miembros Adultos" value={mAd} onChange={setMAd} />
-              <NumberInput label="Miembros Niños" value={mCh} onChange={setMCh} />
-              <NumberInput label="Nuevos Adultos" value={vAd} onChange={setVAd} />
-              <NumberInput label="Nuevos Niños" value={vCh} onChange={setVCh} />
+            <div>
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1.5">
+                Miembros
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <NumberInput
+                  id="service-member-adults"
+                  label="Adultos"
+                  ariaLabel="Miembros Adultos"
+                  value={mAd}
+                  onChange={setMAd}
+                />
+                <NumberInput
+                  id="service-member-youth"
+                  label="Jóvenes"
+                  ariaLabel="Miembros Jóvenes"
+                  value={mYo}
+                  onChange={setMYo}
+                />
+                <NumberInput
+                  id="service-member-children"
+                  label="Niños"
+                  ariaLabel="Miembros Niños"
+                  value={mCh}
+                  onChange={setMCh}
+                />
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide mb-1.5">
+                Personas Nuevas / Visitas
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <NumberInput
+                  id="service-new-adults"
+                  label="Adultos"
+                  ariaLabel="Nuevos Adultos"
+                  value={vAd}
+                  onChange={setVAd}
+                />
+                <NumberInput
+                  id="service-new-children"
+                  label="Niños"
+                  ariaLabel="Nuevos Niños"
+                  value={vCh}
+                  onChange={setVCh}
+                />
+              </div>
             </div>
           </div>
 
@@ -487,6 +563,7 @@ const ServiceFormModal: React.FC<{
                 date: dateInputToLocalNoonMillis(dateInput),
                 serviceName: finalName,
                 memberAdultCount: Math.max(0, parseInt(mAd || '0', 10) || 0),
+                memberYouthCount: Math.max(0, parseInt(mYo || '0', 10) || 0),
                 memberChildCount: Math.max(0, parseInt(mCh || '0', 10) || 0),
                 newVisitorAdultCount: Math.max(0, parseInt(vAd || '0', 10) || 0),
                 newVisitorChildCount: Math.max(0, parseInt(vCh || '0', 10) || 0),
@@ -504,17 +581,21 @@ const ServiceFormModal: React.FC<{
 };
 
 const NumberInput: React.FC<{
+  id: string;
   label: string;
+  ariaLabel?: string;
   value: string;
   onChange: (v: string) => void;
-}> = ({ label, value, onChange }) => (
+}> = ({ id, label, ariaLabel, value, onChange }) => (
   <div>
-    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+    <label htmlFor={id} className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
       {label}
     </label>
     <input
+      id={id}
       type="number"
       min={0}
+      aria-label={ariaLabel || label}
       value={value}
       onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
       placeholder="0"
@@ -547,6 +628,7 @@ export const AttendanceView: React.FC<{
     onUpdateVisit({
       ...visit,
       memberAdultCount: presentPeople.filter((p) => p.esMiembro && !p.isChild).length,
+      memberYouthCount: visit.memberYouthCount || 0,
       memberChildCount: presentPeople.filter((p) => p.esMiembro && p.isChild).length,
       newVisitorAdultCount: presentPeople.filter((p) => !p.esMiembro && !p.isChild).length,
       newVisitorChildCount: presentPeople.filter((p) => !p.esMiembro && p.isChild).length,
@@ -576,6 +658,7 @@ export const AttendanceView: React.FC<{
       <div className="flex items-center gap-3">
         <button
           onClick={onBack}
+          aria-label="Volver a servicios"
           className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -628,11 +711,19 @@ export const AttendanceView: React.FC<{
         </div>
         <StepperRow
           label="Adultos"
+          ariaPrefix="Miembros"
           value={visit.memberAdultCount}
           onChange={(v) => updateCounts({ memberAdultCount: v })}
         />
         <StepperRow
+          label="Jóvenes"
+          ariaPrefix="Miembros"
+          value={visit.memberYouthCount || 0}
+          onChange={(v) => updateCounts({ memberYouthCount: v })}
+        />
+        <StepperRow
           label="Niños"
+          ariaPrefix="Miembros"
           value={visit.memberChildCount}
           onChange={(v) => updateCounts({ memberChildCount: v })}
         />
@@ -642,11 +733,13 @@ export const AttendanceView: React.FC<{
         </div>
         <StepperRow
           label="Adultos"
+          ariaPrefix="Nuevos"
           value={visit.newVisitorAdultCount}
           onChange={(v) => updateCounts({ newVisitorAdultCount: v })}
         />
         <StepperRow
           label="Niños"
+          ariaPrefix="Nuevos"
           value={visit.newVisitorChildCount}
           onChange={(v) => updateCounts({ newVisitorChildCount: v })}
         />
@@ -756,32 +849,41 @@ export const AttendanceView: React.FC<{
 
 const StepperRow: React.FC<{
   label: string;
+  ariaPrefix: string;
   value: number;
   onChange: (next: number) => void;
-}> = ({ label, value, onChange }) => (
-  <div className="flex items-center justify-between py-1">
-    <span className="text-sm font-medium">{label}</span>
-    <div className="flex items-center gap-2">
-      <button
-        onClick={() => onChange(Math.max(0, value - 1))}
-        disabled={value <= 0}
-        className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center disabled:opacity-40 hover:bg-slate-200 dark:hover:bg-slate-700"
-      >
-        <Minus className="w-4 h-4" />
-      </button>
-      <input
-        type="number"
-        min={0}
-        value={value}
-        onChange={(e) => onChange(Math.max(0, parseInt(e.target.value || '0', 10) || 0))}
-        className="w-16 text-center font-bold text-sm py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
-      />
-      <button
-        onClick={() => onChange(value + 1)}
-        className="w-8 h-8 rounded-xl bg-brand-100 dark:bg-blue-950 text-brand-700 dark:text-blue-300 flex items-center justify-center hover:opacity-90"
-      >
-        <Plus className="w-4 h-4" />
-      </button>
+}> = ({ label, ariaPrefix, value, onChange }) => {
+  const fullLabel = `${ariaPrefix} ${label}`;
+  return (
+    <div className="flex items-center justify-between py-1">
+      <span className="text-sm font-medium">{label}</span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={`Disminuir ${fullLabel}`}
+          onClick={() => onChange(Math.max(0, value - 1))}
+          disabled={value <= 0}
+          className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center disabled:opacity-40 hover:bg-slate-200 dark:hover:bg-slate-700"
+        >
+          <Minus className="w-4 h-4" />
+        </button>
+        <input
+          type="number"
+          min={0}
+          aria-label={fullLabel}
+          value={value}
+          onChange={(e) => onChange(Math.max(0, parseInt(e.target.value || '0', 10) || 0))}
+          className="w-16 text-center font-bold text-sm py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+        />
+        <button
+          type="button"
+          aria-label={`Aumentar ${fullLabel}`}
+          onClick={() => onChange(value + 1)}
+          className="w-8 h-8 rounded-xl bg-brand-100 dark:bg-blue-950 text-brand-700 dark:text-blue-300 flex items-center justify-center hover:opacity-90"
+        >
+          <Plus className="w-4 h-4" />
+        </button>
+      </div>
     </div>
-  </div>
-);
+  );
+};

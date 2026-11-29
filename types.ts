@@ -5,6 +5,7 @@ export interface Visit {
   date: number; // Epoch millis
   serviceName: string;
   memberAdultCount: number;
+  memberYouthCount: number;
   memberChildCount: number;
   newVisitorAdultCount: number;
   newVisitorChildCount: number;
@@ -51,7 +52,7 @@ export type MainTab = 'services' | 'new_visitors' | 'members' | 'stats' | 'setti
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export const totalMembersOf = (v: Visit): number =>
-  (v.memberAdultCount || 0) + (v.memberChildCount || 0);
+  (v.memberAdultCount || 0) + (v.memberYouthCount || 0) + (v.memberChildCount || 0);
 
 export const totalNewVisitorsOf = (v: Visit): number =>
   (v.newVisitorAdultCount || 0) + (v.newVisitorChildCount || 0);

@@ -42,6 +42,7 @@ import {
   openPrintableReport,
   openWhatsAppChat,
 } from '../utils/helpers';
+import { computeAttendanceComposition } from '../utils/visitStats';
 import { Avatar, EmptyState, KpiCard, PhotoZoomModal, SearchBar } from './SharedUI';
 
 export const StatsView: React.FC<{
@@ -61,18 +62,19 @@ export const StatsView: React.FC<{
       : visits.filter((v) => v.serviceName.toLowerCase() === selectedCategory.toLowerCase());
   }, [visits, selectedCategory]);
 
-  const totalMembers = filtered.reduce((acc, v) => acc + totalMembersOf(v), 0);
-  const totalNew = filtered.reduce((acc, v) => acc + totalNewVisitorsOf(v), 0);
-  const totalAdults = filtered.reduce(
-    (acc, v) => acc + (v.memberAdultCount || 0) + (v.newVisitorAdultCount || 0),
-    0
-  );
-  const totalChildren = filtered.reduce(
-    (acc, v) => acc + (v.memberChildCount || 0) + (v.newVisitorChildCount || 0),
-    0
-  );
-  const totalAll = totalMembers + totalNew;
-  const avg = filtered.length ? Math.round(totalAll / filtered.length) : 0;
+  const {
+    totalMembers,
+    totalNew,
+    totalAdults,
+    totalYouth,
+    totalChildren,
+    totalAll,
+    avg,
+    membersPct,
+    adultPct,
+    youthPct,
+    childPct,
+  } = useMemo(() => computeAttendanceComposition(filtered), [filtered]);
 
   const { currentAvg, lastAvg, currentCount, lastCount, growth } = useMemo(() => {
     const now = new Date();
@@ -255,17 +257,43 @@ export const StatsView: React.FC<{
           <ProportionBar
             left={`Miembros (${totalMembers})`}
             right={`Nuevos (${totalNew})`}
-            pct={Math.round((totalMembers / totalAll) * 100)}
+            pct={membersPct}
             barClass="bg-brand-500"
             trackClass="bg-emerald-200 dark:bg-emerald-950"
           />
-          <ProportionBar
-            left={`Adultos (${totalAdults})`}
-            right={`Niños (${totalChildren})`}
-            pct={Math.round((totalAdults / totalAll) * 100)}
-            barClass="bg-slate-700 dark:bg-slate-300"
-            trackClass="bg-slate-200 dark:bg-slate-800"
-          />
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-medium">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-slate-700 dark:bg-slate-300" />
+                Adultos ({totalAdults})
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400">
+                <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                Jóvenes ({totalYouth})
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                <span className="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600" />
+                Niños ({totalChildren})
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+              {adultPct > 0 && (
+                <div
+                  style={{ width: `${adultPct}%` }}
+                  className="h-full bg-slate-700 dark:bg-slate-300"
+                />
+              )}
+              {youthPct > 0 && (
+                <div style={{ width: `${youthPct}%` }} className="h-full bg-indigo-500" />
+              )}
+              {childPct > 0 && (
+                <div
+                  style={{ width: `${childPct}%` }}
+                  className="h-full bg-slate-300 dark:bg-slate-600"
+                />
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -882,7 +910,7 @@ function printVisitsPdf(churchName: string, visits: Visit[]): void {
       (v) => `<tr>
       <td>${formatShortDate(v.date)}</td>
       <td>${v.serviceName}</td>
-      <td>${totalMembersOf(v)} (${v.memberAdultCount}A / ${v.memberChildCount}N)</td>
+      <td>${totalMembersOf(v)} (${v.memberAdultCount}A / ${v.memberYouthCount || 0}J / ${v.memberChildCount}N)</td>
       <td>${totalNewVisitorsOf(v)} (${v.newVisitorAdultCount}A / ${v.newVisitorChildCount}N)</td>
       <td><strong>${totalAttendanceOf(v)}</strong></td>
     </tr>`

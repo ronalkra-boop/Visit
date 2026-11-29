@@ -9,6 +9,7 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import { Attendance, BackupData, UserAccount, Visit, Visitor } from '../types';
+import { normalizeVisit } from '../utils/visitStats';
 
 // Configuración enlazada directamente al mismo proyecto Firebase de la app Android (google-services.json)
 const firebaseConfig = {
@@ -39,19 +40,7 @@ export function subscribeToChurchData(callbacks: SyncCallbacks): Unsubscribe {
       collection(db, 'visits'),
       (snap) => {
         const list: Visit[] = snap.docs
-          .map((d) => {
-            const raw = d.data() as Partial<Visit>;
-            return {
-              id: raw.id || d.id,
-              date: Number(raw.date || Date.now()),
-              serviceName: raw.serviceName || 'Servicio',
-              memberAdultCount: Number(raw.memberAdultCount || 0),
-              memberChildCount: Number(raw.memberChildCount || 0),
-              newVisitorAdultCount: Number(raw.newVisitorAdultCount || 0),
-              newVisitorChildCount: Number(raw.newVisitorChildCount || 0),
-              notes: raw.notes || '',
-            };
-          })
+          .map((d) => normalizeVisit(d.data() as Partial<Visit>, d.id))
           .sort((a, b) => b.date - a.date);
         callbacks.onVisits(list);
         callbacks.onSyncStatus?.(true);
@@ -184,7 +173,10 @@ export async function deleteUserFromCloud(username: string): Promise<void> {
 
 export async function restoreBackupToCloud(backup: BackupData): Promise<void> {
   await Promise.all([
-    ...(backup.visits || []).map((v) => setDoc(doc(db, 'visits', v.id), v)),
+    ...(backup.visits || []).map((v) => {
+      const normalized = normalizeVisit(v, v.id);
+      return setDoc(doc(db, 'visits', normalized.id), normalized);
+    }),
     ...(backup.visitors || []).map((m) => setDoc(doc(db, 'members', m.id), m)),
     ...(backup.attendance || []).map((a) =>
       setDoc(doc(db, 'attendance', `${a.visitId}_${a.visitorId}`), a)

@@ -1,4 +1,5 @@
-import { totalAttendanceOf, totalMembersOf, totalNewVisitorsOf, Visit, Visitor } from '../types';
+import { Visit, Visitor } from '../types';
+import { buildVisitsCsvContent } from './visitStats';
 
 export function generateId(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -140,28 +141,8 @@ function downloadTextFile(filename: string, content: string, mimeType: string): 
 }
 
 export function exportVisitsCsvFile(visits: Visit[]): void {
-  const header =
-    'Fecha,Servicio,Miembros Adultos,Miembros Niños,Nuevos Adultos,Nuevos Niños,Total Miembros,Total Nuevos,Asistencia Total,Notas\r\n';
-  const rows = [...visits]
-    .sort((a, b) => b.date - a.date)
-    .map((v) =>
-      [
-        formatShortDate(v.date),
-        v.serviceName,
-        String(v.memberAdultCount),
-        String(v.memberChildCount),
-        String(v.newVisitorAdultCount),
-        String(v.newVisitorChildCount),
-        String(totalMembersOf(v)),
-        String(totalNewVisitorsOf(v)),
-        String(totalAttendanceOf(v)),
-        v.notes || '',
-      ]
-        .map(escapeCsv)
-        .join(',')
-    )
-    .join('\r\n');
-  downloadTextFile('Reporte_Asistencia.csv', '\uFEFF' + header + rows, 'text/csv;charset=utf-8');
+  const csv = buildVisitsCsvContent(visits, formatShortDate);
+  downloadTextFile('Reporte_Asistencia.csv', csv, 'text/csv;charset=utf-8');
 }
 
 export function exportDirectoryCsvFile(visitors: Visitor[]): void {

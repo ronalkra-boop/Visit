@@ -365,7 +365,14 @@ export default function App() {
                   visit={activeAttendanceVisit}
                   visitors={visitors}
                   presentVisitorIds={presentIdsForActiveVisit}
-                  onUpdateVisit={(updated) => saveVisitToCloud(updated)}
+                  onUpdateVisit={(updated) => {
+                    setVisits((prev) =>
+                      [updated, ...prev.filter((item) => item.id !== updated.id)].sort(
+                        (a, b) => b.date - a.date
+                      )
+                    );
+                    saveVisitToCloud(updated).catch(() => {});
+                  }}
                   onToggleAttendance={(visitorId, present) =>
                     setAttendanceInCloud(activeAttendanceVisit.id, visitorId, present)
                   }
@@ -384,8 +391,16 @@ export default function App() {
                   visits={visits}
                   isAdmin={currentUser.isAdmin}
                   absentCount={absent14Count}
-                  onSaveVisit={(v) => saveVisitToCloud(v)}
-                  onDeleteVisit={(v) => deleteVisitFromCloud(v.id, attendance)}
+                  onSaveVisit={(v) => {
+                    setVisits((prev) =>
+                      [v, ...prev.filter((item) => item.id !== v.id)].sort((a, b) => b.date - a.date)
+                    );
+                    saveVisitToCloud(v).catch(() => {});
+                  }}
+                  onDeleteVisit={(v) => {
+                    setVisits((prev) => prev.filter((item) => item.id !== v.id));
+                    deleteVisitFromCloud(v.id, attendance).catch(() => {});
+                  }}
                   onOpenAttendance={(v) => setActiveAttendanceVisitId(v.id)}
                   onOpenPastoral={() => setShowPastoralScreen(true)}
                 />
